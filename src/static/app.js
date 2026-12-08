@@ -3,6 +3,38 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const signupContainer = document.getElementById("signup-container");
+  const authButton = document.getElementById("auth-button");
+  const authButtonLabel = document.getElementById("auth-button-label");
+  const loginModal = document.getElementById("login-modal");
+  const loginForm = document.getElementById("login-form");
+  const loginMessage = document.getElementById("login-message");
+  const closeLogin = document.getElementById("close-login");
+  let isAuthenticated = false;
+
+  function showAuthMessage(text, isError = true) {
+    loginMessage.textContent = text;
+    loginMessage.className = isError ? "error" : "success";
+  }
+
+  function updateAuthUI(authStatus) {
+    isAuthenticated = authStatus.authenticated;
+    authButtonLabel.textContent = isAuthenticated
+      ? `Teacher: ${authStatus.username}`
+      : "Teacher login";
+    signupContainer.classList.toggle("hidden", !isAuthenticated);
+    fetchActivities();
+  }
+
+  async function checkAuthStatus() {
+    try {
+      const response = await fetch("/auth/status");
+      const authStatus = await response.json();
+      updateAuthUI(authStatus);
+    } catch (error) {
+      updateAuthUI({ authenticated: false });
+    }
+  }
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -30,7 +62,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${details.participants
                   .map(
                     (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
+                      `<li><span class="participant-email">${email}</span>${isAuthenticated ? `<button class="delete-btn" data-activity="${name}" data-email="${email}" aria-label="Remove ${email}">❌</button>` : ""}</li>`
                   )
                   .join("")}
               </ul>
@@ -155,6 +187,65 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  authButton.addEventListener("click", async () => {
+    if (isAuthenticated) {
+      try {
+        await fetch("/auth/logout", { method: "POST" });
+        await checkAuthStatus();
+      } catch (error) {
+        console.error("Error logging out:", error);
+      }
+      return;
+    }
+
+    loginMessage.className = "hidden";
+    loginModal.classList.remove("hidden");
+  });
+
+  closeLogin.addEventListener("click", () => {
+    loginModal.classList.add("hidden");
+  });
+
+  loginModal.addEventListener("click", (event) => {
+    if (event.target === loginModal) {
+      loginModal.classList.add("hidden");
+    }
+  });
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    try {
+      const response = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        showAuthMessage(result.detail || "Login failed");
+        return;
+      }
+
+      loginModal.classList.add("hidden");
+      loginForm.reset();
+      await checkAuthStatus();
+    } catch (error) {
+      showAuthMessage("Could not connect to the login service.");
+      console.error("Error logging in:", error);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      loginModal.classList.add("hidden");
+    }
+  });
+
   // Initialize app
-  fetchActivities();
+  checkAuthStatus();
 });
